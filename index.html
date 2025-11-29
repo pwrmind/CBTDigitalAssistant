@@ -1,0 +1,1650 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>КПТ Психолог - Digital Ассистент</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Chart.js для графиков -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .fade-enter-active, .fade-leave-active {
+            transition: opacity 0.3s ease;
+        }
+        .fade-enter-from, .fade-leave-to {
+            opacity: 0;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="app"></div>
+
+    <script type="module">
+        const { createApp, ref, reactive, computed, onMounted } = Vue;
+
+        // Хранилище данных
+        const store = reactive({
+            clients: JSON.parse(localStorage.getItem('cbt_clients')) || [],
+            sessions: JSON.parse(localStorage.getItem('cbt_sessions')) || [],
+            thoughtRecords: JSON.parse(localStorage.getItem('cbt_thought_records')) || [],
+            
+            saveClients() {
+                localStorage.setItem('cbt_clients', JSON.stringify(this.clients));
+            },
+            
+            saveSessions() {
+                localStorage.setItem('cbt_sessions', JSON.stringify(this.sessions));
+            },
+            
+            saveThoughtRecords() {
+                localStorage.setItem('cbt_thought_records', JSON.stringify(this.thoughtRecords));
+            }
+        });
+
+        // Компонент навигации
+        const Navigation = {
+            template: `
+                <nav class="bg-blue-600 text-white shadow-lg">
+                    <div class="container mx-auto px-4">
+                        <div class="flex justify-between items-center py-4">
+                            <h1 class="text-xl font-bold">
+                                <i class="fas fa-brain mr-2"></i>КПТ Психолог
+                            </h1>
+                            <div class="flex space-x-4">
+                                <a href="#/" class="hover:text-blue-200 transition">Главная</a>
+                                <a href="#/clients" class="hover:text-blue-200 transition">Клиенты</a>
+                                <a href="#/cbt/thought-record" class="hover:text-blue-200 transition">КПТ Инструменты</a>
+                                <a href="#/progress/assessments" class="hover:text-blue-200 transition">Прогресс</a>
+                                <a href="#/settings" class="hover:text-blue-200 transition">Настройки</a>
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+            `
+        };
+
+        // Компонент главной страницы
+        const Dashboard = {
+            template: `
+                <div>
+                    <h2 class="text-2xl font-bold mb-6">Панель управления</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                        <div class="bg-white p-6 rounded-lg shadow">
+                            <h3 class="text-lg font-semibold mb-2">Клиенты</h3>
+                            <p class="text-3xl font-bold text-blue-600">{{ clientsCount }}</p>
+                            <p class="text-sm text-gray-500">активных клиентов</p>
+                        </div>
+                        <div class="bg-white p-6 rounded-lg shadow">
+                            <h3 class="text-lg font-semibold mb-2">Сессии</h3>
+                            <p class="text-3xl font-bold text-green-600">{{ todaySessions }}</p>
+                            <p class="text-sm text-gray-500">сегодня</p>
+                        </div>
+                        <div class="bg-white p-6 rounded-lg shadow">
+                            <h3 class="text-lg font-semibold mb-2">Протоколы</h3>
+                            <p class="text-3xl font-bold text-purple-600">{{ thoughtRecordsCount }}</p>
+                            <p class="text-sm text-gray-500">всего заполнено</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-lg shadow">
+                            <h3 class="text-lg font-semibold mb-4">Быстрые действия</h3>
+                            <div class="space-y-3">
+                                <button @click="navigateTo('/clients')" 
+                                        class="w-full text-left p-3 bg-blue-50 rounded-lg hover:bg-blue-100 transition flex items-center">
+                                    <i class="fas fa-user-plus text-blue-500 text-xl mr-3"></i>
+                                    <div>
+                                        <div class="font-medium">Добавить клиента</div>
+                                        <div class="text-sm text-gray-600">Создать новую карточку клиента</div>
+                                    </div>
+                                </button>
+                                <button @click="navigateTo('/cbt/thought-record')" 
+                                        class="w-full text-left p-3 bg-green-50 rounded-lg hover:bg-green-100 transition flex items-center">
+                                    <i class="fas fa-edit text-green-500 text-xl mr-3"></i>
+                                    <div>
+                                        <div class="font-medium">Новый протокол мыслей</div>
+                                        <div class="text-sm text-gray-600">Заполнить протокол автоматических мыслей</div>
+                                    </div>
+                                </button>
+                                <button @click="navigateTo('/progress/assessments')" 
+                                        class="w-full text-left p-3 bg-purple-50 rounded-lg hover:bg-purple-100 transition flex items-center">
+                                    <i class="fas fa-chart-line text-purple-500 text-xl mr-3"></i>
+                                    <div>
+                                        <div class="font-medium">Провести оценку</div>
+                                        <div class="text-sm text-gray-600">Заполнить психометрические шкалы</div>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-6 rounded-lg shadow">
+                            <h3 class="text-lg font-semibold mb-4">Последние активность</h3>
+                            <div class="space-y-3">
+                                <div v-for="activity in recentActivities" :key="activity.id" 
+                                     class="flex items-center space-x-3 p-2 hover:bg-gray-50 rounded">
+                                    <i :class="activity.icon + ' text-' + activity.color + '-500'"></i>
+                                    <div class="flex-1">
+                                        <div class="text-sm font-medium">{{ activity.title }}</div>
+                                        <div class="text-xs text-gray-500">{{ activity.time }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `,
+            setup() {
+                const clientsCount = computed(() => 
+                    store.clients.filter(client => !client.isArchived).length
+                );
+                
+                const todaySessions = computed(() => {
+                    const today = new Date().toISOString().split('T')[0];
+                    return store.sessions.filter(session => session.date === today).length;
+                });
+
+                const thoughtRecordsCount = computed(() => 
+                    store.thoughtRecords.length
+                );
+
+                const recentActivities = computed(() => {
+                    const activities = [];
+                    
+                    // Последние сессии
+                    const recentSessions = store.sessions
+                        .sort((a, b) => new Date(b.date) - new Date(a.date))
+                        .slice(0, 3);
+                    
+                    recentSessions.forEach(session => {
+                        const client = store.clients.find(c => c.id === session.clientId);
+                        if (client) {
+                            activities.push({
+                                id: 'session-' + session.id,
+                                icon: 'fas fa-comments',
+                                color: 'blue',
+                                title: `Сессия с ${client.name}`,
+                                time: new Date(session.date).toLocaleDateString('ru-RU')
+                            });
+                        }
+                    });
+
+                    // Последние протоколы
+                    const recentThoughts = store.thoughtRecords
+                        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+                        .slice(0, 2);
+                    
+                    recentThoughts.forEach(thought => {
+                        const client = store.clients.find(c => c.id === thought.clientId);
+                        if (client) {
+                            activities.push({
+                                id: 'thought-' + thought.id,
+                                icon: 'fas fa-edit',
+                                color: 'green',
+                                title: `Протокол мыслей: ${client.name}`,
+                                time: new Date(thought.createdAt).toLocaleDateString('ru-RU')
+                            });
+                        }
+                    });
+
+                    return activities.sort((a, b) => new Date(b.time) - new Date(a.time)).slice(0, 5);
+                });
+
+                const navigateTo = (path) => {
+                    window.location.hash = path;
+                };
+
+                return { 
+                    clientsCount, 
+                    todaySessions, 
+                    thoughtRecordsCount, 
+                    recentActivities,
+                    navigateTo 
+                };
+            }
+        };
+
+        // Компонент списка клиентов
+        const ClientsList = {
+            template: `
+                <div>
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-bold">Управление клиентами</h2>
+                        <button @click="showForm = true" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition">
+                            <i class="fas fa-plus mr-2"></i>Добавить клиента
+                        </button>
+                    </div>
+
+                    <!-- Форма добавления клиента -->
+                    <div v-if="showForm" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+                        <div class="bg-white rounded-lg p-6 w-full max-w-md">
+                            <h3 class="text-xl font-bold mb-4">{{ editingClient ? 'Редактировать' : 'Добавить' }} клиента</h3>
+                            
+                            <form @submit.prevent="saveClient">
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">ФИО</label>
+                                        <input v-model="formData.name" type="text" required 
+                                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                    
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">Контактные данные</label>
+                                        <input v-model="formData.contact" type="text" 
+                                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                    
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">Основная проблема</label>
+                                        <textarea v-model="formData.primaryIssue" 
+                                                  class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                  rows="3"></textarea>
+                                    </div>
+                                    
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">Медицинские пометки</label>
+                                        <textarea v-model="formData.medicalNotes" 
+                                                  class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                  rows="2"></textarea>
+                                    </div>
+                                </div>
+                                
+                                <div class="flex justify-end space-x-3 mt-6">
+                                    <button type="button" @click="cancelForm" 
+                                            class="px-4 py-2 text-gray-600 hover:text-gray-800 transition">
+                                        Отмена
+                                    </button>
+                                    <button type="submit" 
+                                            class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition">
+                                        Сохранить
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Список клиентов -->
+                    <div class="bg-white rounded-lg shadow overflow-hidden">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        ФИО
+                                    </th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        Контакты
+                                    </th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        Основная проблема
+                                    </th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        Действия
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                <tr v-for="client in activeClients" :key="client.id" 
+                                    class="hover:bg-gray-50 transition cursor-pointer"
+                                    @click="viewClient(client.id)">
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-sm font-medium text-gray-900">{{ client.name }}</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-sm text-gray-500">{{ client.contact }}</div>
+                                    </td>
+                                    <td class="px-6 py-4">
+                                        <div class="text-sm text-gray-500">{{ client.primaryIssue }}</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                                        <button @click.stop="editClient(client)" 
+                                                class="text-blue-600 hover:text-blue-900 transition">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button @click.stop="archiveClient(client.id)" 
+                                                class="text-red-600 hover:text-red-900 transition">
+                                            <i class="fas fa-archive"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        
+                        <div v-if="activeClients.length === 0" class="text-center py-8 text-gray-500">
+                            <i class="fas fa-users text-4xl mb-4"></i>
+                            <p>Нет активных клиентов</p>
+                        </div>
+                    </div>
+                </div>
+            `,
+            setup() {
+                const showForm = ref(false);
+                const editingClient = ref(null);
+                const formData = reactive({
+                    name: '',
+                    contact: '',
+                    primaryIssue: '',
+                    medicalNotes: ''
+                });
+
+                const activeClients = computed(() => 
+                    store.clients.filter(client => !client.isArchived)
+                );
+
+                const saveClient = () => {
+                    if (editingClient.value) {
+                        // Редактирование
+                        const index = store.clients.findIndex(c => c.id === editingClient.value.id);
+                        store.clients[index] = { ...editingClient.value, ...formData };
+                    } else {
+                        // Добавление
+                        const newClient = {
+                            id: Date.now().toString(),
+                            createdAt: new Date().toISOString(),
+                            isArchived: false,
+                            ...formData
+                        };
+                        store.clients.push(newClient);
+                    }
+                    
+                    store.saveClients();
+                    resetForm();
+                };
+
+                const editClient = (client) => {
+                    editingClient.value = client;
+                    Object.assign(formData, client);
+                    showForm.value = true;
+                };
+
+                const archiveClient = (clientId) => {
+                    const client = store.clients.find(c => c.id === clientId);
+                    if (client) {
+                        client.isArchived = true;
+                        store.saveClients();
+                    }
+                };
+
+                const viewClient = (clientId) => {
+                    window.location.hash = `#/clients/${clientId}`;
+                };
+
+                const cancelForm = () => {
+                    resetForm();
+                };
+
+                const resetForm = () => {
+                    showForm.value = false;
+                    editingClient.value = null;
+                    Object.keys(formData).forEach(key => formData[key] = '');
+                };
+
+                return {
+                    showForm,
+                    editingClient,
+                    formData,
+                    activeClients,
+                    saveClient,
+                    editClient,
+                    archiveClient,
+                    viewClient,
+                    cancelForm
+                };
+            }
+        };
+
+        // Компонент карточки клиента
+        const ClientCard = {
+            template: `
+                <div>
+                    <div class="flex items-center space-x-4 mb-6">
+                        <button @click="navigateToClients()" 
+                                class="text-blue-500 hover:text-blue-700 transition">
+                            <i class="fas fa-arrow-left"></i> Назад
+                        </button>
+                        <h2 class="text-2xl font-bold">{{ client?.name }}</h2>
+                    </div>
+
+                    <div v-if="client" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <!-- Информация о клиенте -->
+                        <div class="lg:col-span-2 space-y-6">
+                            <div class="bg-white rounded-lg shadow p-6">
+                                <h3 class="text-lg font-semibold mb-4">Основная информация</h3>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="text-sm text-gray-500">Контактные данные</label>
+                                        <p class="font-medium">{{ client.contact }}</p>
+                                    </div>
+                                    <div>
+                                        <label class="text-sm text-gray-500">Основная проблема</label>
+                                        <p class="font-medium">{{ client.primaryIssue }}</p>
+                                    </div>
+                                    <div>
+                                        <label class="text-sm text-gray-500">Медицинские пометки</label>
+                                        <p class="font-medium">{{ client.medicalNotes || '—' }}</p>
+                                    </div>
+                                    <div>
+                                        <label class="text-sm text-gray-500">Дата добавления</label>
+                                        <p class="font-medium">{{ formatDate(client.createdAt) }}</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Журнал сессий -->
+                            <div class="bg-white rounded-lg shadow p-6">
+                                <div class="flex justify-between items-center mb-4">
+                                    <h3 class="text-lg font-semibold">Сессии</h3>
+                                    <button @click="showSessionForm = true" 
+                                            class="bg-green-500 text-white px-3 py-1 rounded text-sm hover:bg-green-600 transition">
+                                        <i class="fas fa-plus mr-1"></i>Добавить сессию
+                                    </button>
+                                </div>
+
+                                <!-- Форма добавления сессии -->
+                                <div v-if="showSessionForm" class="mb-6 p-4 border border-gray-200 rounded-lg">
+                                    <h4 class="font-medium mb-3">Новая сессия</h4>
+                                    <form @submit.prevent="saveSession">
+                                        <div class="space-y-3">
+                                            <div>
+                                                <label class="block text-sm text-gray-600 mb-1">Дата сессии</label>
+                                                <input v-model="sessionForm.date" type="date" required
+                                                       class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                            </div>
+                                            <div>
+                                                <label class="block text-sm text-gray-600 mb-1">Заметки по сессии</label>
+                                                <textarea v-model="sessionForm.notes" rows="3"
+                                                          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                                            </div>
+                                        </div>
+                                        <div class="flex justify-end space-x-2 mt-3">
+                                            <button type="button" @click="cancelSessionForm" 
+                                                    class="px-3 py-1 text-gray-600 hover:text-gray-800 transition">
+                                                Отмена
+                                            </button>
+                                            <button type="submit" 
+                                                    class="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 transition">
+                                                Сохранить
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+
+                                <!-- Список сессий -->
+                                <div v-if="clientSessions.length > 0" class="space-y-3">
+                                    <div v-for="session in clientSessions" :key="session.id" 
+                                         class="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition">
+                                        <div class="flex justify-between items-start">
+                                            <div>
+                                                <h5 class="font-medium">{{ formatDate(session.date) }}</h5>
+                                                <p class="text-sm text-gray-600 mt-1">{{ session.notes }}</p>
+                                            </div>
+                                            <button @click="deleteSession(session.id)" 
+                                                    class="text-red-500 hover:text-red-700 transition">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div v-else class="text-center py-4 text-gray-500">
+                                    <p>Сессий пока нет</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Боковая панель -->
+                        <div class="space-y-6">
+                            <div class="bg-white rounded-lg shadow p-6">
+                                <h3 class="text-lg font-semibold mb-4">Быстрые действия</h3>
+                                <div class="space-y-2">
+                                    <button @click="startThoughtRecord" 
+                                            class="w-full text-left px-3 py-2 bg-blue-50 rounded hover:bg-blue-100 transition">
+                                        <i class="fas fa-edit text-blue-500 mr-2"></i>
+                                        Новый протокол мыслей
+                                    </button>
+                                    <button @click="assignHomework" 
+                                            class="w-full text-left px-3 py-2 bg-green-50 rounded hover:bg-green-100 transition">
+                                        <i class="fas fa-tasks text-green-500 mr-2"></i>
+                                        Назначить домашнее задание
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `,
+            props: ['params'],
+            setup(props) {
+                const showSessionForm = ref(false);
+                const sessionForm = reactive({
+                    date: new Date().toISOString().split('T')[0],
+                    notes: ''
+                });
+
+                const client = computed(() => 
+                    store.clients.find(c => c.id === props.params.clientId)
+                );
+
+                const clientSessions = computed(() =>
+                    store.sessions.filter(s => s.clientId === props.params.clientId)
+                        .sort((a, b) => new Date(b.date) - new Date(a.date))
+                );
+
+                const saveSession = () => {
+                    const newSession = {
+                        id: Date.now().toString(),
+                        clientId: props.params.clientId,
+                        ...sessionForm
+                    };
+                    store.sessions.push(newSession);
+                    store.saveSessions();
+                    cancelSessionForm();
+                };
+
+                const deleteSession = (sessionId) => {
+                    const index = store.sessions.findIndex(s => s.id === sessionId);
+                    if (index !== -1) {
+                        store.sessions.splice(index, 1);
+                        store.saveSessions();
+                    }
+                };
+
+                const cancelSessionForm = () => {
+                    showSessionForm.value = false;
+                    sessionForm.notes = '';
+                    sessionForm.date = new Date().toISOString().split('T')[0];
+                };
+
+                const startThoughtRecord = () => {
+                    window.location.hash = `#/cbt/thought-record?clientId=${props.params.clientId}`;
+                };
+
+                const assignHomework = () => {
+                    window.location.hash = `#/cbt/homework?clientId=${props.params.clientId}`;
+                };
+
+                const navigateToClients = () => {
+                    window.location.hash = '#/clients';
+                };
+
+                const formatDate = (dateString) => {
+                    return new Date(dateString).toLocaleDateString('ru-RU');
+                };
+
+                return {
+                    showSessionForm,
+                    sessionForm,
+                    client,
+                    clientSessions,
+                    saveSession,
+                    deleteSession,
+                    cancelSessionForm,
+                    startThoughtRecord,
+                    assignHomework,
+                    navigateToClients,
+                    formatDate
+                };
+            }
+        };
+
+        // Компонент Протокол мыслей
+        const ThoughtRecord = {
+            template: `
+                <div>
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-bold">Протокол мыслей</h2>
+                        <button v-if="currentRecord" @click="resetForm" 
+                                class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition">
+                            <i class="fas fa-plus mr-2"></i>Новый протокол
+                        </button>
+                    </div>
+
+                    <!-- Выбор клиента -->
+                    <div class="bg-white rounded-lg shadow p-6 mb-6">
+                        <h3 class="text-lg font-semibold mb-4">Выберите клиента</h3>
+                        <select v-model="selectedClientId" @change="loadClientThoughts" 
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">-- Выберите клиента --</option>
+                            <option v-for="client in activeClients" :key="client.id" :value="client.id">
+                                {{ client.name }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <!-- Форма протокола мыслей -->
+                    <div v-if="selectedClientId" class="bg-white rounded-lg shadow p-6 mb-6">
+                        <h3 class="text-lg font-semibold mb-4">Заполните протокол</h3>
+                        <form @submit.prevent="saveThoughtRecord">
+                            <div class="space-y-6">
+                                <!-- Ситуация -->
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        1. Ситуация (Что произошло? Где? Когда? С кем?)
+                                    </label>
+                                    <textarea v-model="formData.situation" rows="3" required
+                                              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                              placeholder="Опишите ситуацию, которая вызвала негативные эмоции..."></textarea>
+                                </div>
+
+                                <!-- Автоматическая мысль -->
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        2. Автоматическая мысль (Что промелькнуло в голове?)
+                                    </label>
+                                    <textarea v-model="formData.automaticThought" rows="2" required
+                                              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                              placeholder="Какая мысль пришла в голову?"></textarea>
+                                </div>
+
+                                <!-- Эмоции -->
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        3. Эмоции (Какие эмоции вы чувствовали? Оцените интенсивность от 0 до 100)
+                                    </label>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <input v-model="formData.emotion" type="text" required
+                                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                   placeholder="Например: Тревога, Гнев, Печаль">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm text-gray-600 mb-1">Интенсивность: {{ formData.emotionIntensity }}%</label>
+                                            <input v-model="formData.emotionIntensity" type="range" min="0" max="100" 
+                                                   class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Когнитивные искажения -->
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        4. Когнитивные искажения (Выберите подходящие)
+                                    </label>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                                        <label v-for="distortion in cognitiveDistortions" :key="distortion.id" 
+                                               class="flex items-center space-x-2">
+                                            <input type="checkbox" :value="distortion.id" v-model="formData.cognitiveDistortions"
+                                                   class="rounded text-blue-500 focus:ring-blue-500">
+                                            <span class="text-sm">{{ distortion.name }}</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <!-- Рациональный ответ -->
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        5. Рациональный ответ (Что есть более реалистичный взгляд?)
+                                    </label>
+                                    <textarea v-model="formData.rationalResponse" rows="3" required
+                                              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                              placeholder="Постарайтесь оспорить автоматическую мысль и найти более сбалансированный взгляд..."></textarea>
+                                </div>
+
+                                <!-- Итог -->
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        6. Итог (Как теперь вы себя чувствуете? Что изменилось?)
+                                    </label>
+                                    <textarea v-model="formData.outcome" rows="2"
+                                              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                              placeholder="Опишите изменение в эмоциях и мыслях после рационального ответа..."></textarea>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end space-x-3 mt-6">
+                                <button type="button" @click="resetForm" 
+                                        class="px-4 py-2 text-gray-600 hover:text-gray-800 transition">
+                                    Сбросить
+                                </button>
+                                <button type="submit" 
+                                        class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition">
+                                    {{ currentRecord ? 'Обновить' : 'Сохранить' }} протокол
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- История протоколов клиента -->
+                    <div v-if="selectedClientId && clientThoughts.length > 0" class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold mb-4">История протоколов</h3>
+                        <div class="space-y-4">
+                            <div v-for="record in clientThoughts" :key="record.id" 
+                                 class="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition">
+                                <div class="flex justify-between items-start mb-2">
+                                    <h4 class="font-medium">{{ formatDate(record.createdAt) }}</h4>
+                                    <div class="space-x-2">
+                                        <button @click="editThoughtRecord(record)" 
+                                                class="text-blue-500 hover:text-blue-700 transition">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button @click="deleteThoughtRecord(record.id)" 
+                                                class="text-red-500 hover:text-red-700 transition">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="text-sm text-gray-600 space-y-1">
+                                    <p><strong>Ситуация:</strong> {{ record.situation }}</p>
+                                    <p><strong>Автоматическая мысль:</strong> {{ record.automaticThought }}</p>
+                                    <p><strong>Эмоция:</strong> {{ record.emotion }} ({{ record.emotionIntensity }}%)</p>
+                                    <p><strong>Рациональный ответ:</strong> {{ record.rationalResponse }}</p>
+                                    <p v-if="record.outcome"><strong>Итог:</strong> {{ record.outcome }}</p>
+                                    <p v-if="record.cognitiveDistortions.length > 0">
+                                        <strong>Искажения:</strong> 
+                                        {{ record.cognitiveDistortions.map(id => getDistortionName(id)).join(', ') }}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `,
+            setup() {
+                const selectedClientId = ref('');
+                const currentRecord = ref(null);
+                const formData = reactive({
+                    situation: '',
+                    automaticThought: '',
+                    emotion: '',
+                    emotionIntensity: 50,
+                    rationalResponse: '',
+                    outcome: '',
+                    cognitiveDistortions: []
+                });
+
+                const activeClients = computed(() => 
+                    store.clients.filter(client => !client.isArchived)
+                );
+
+                const clientThoughts = computed(() =>
+                    store.thoughtRecords.filter(tr => tr.clientId === selectedClientId.value)
+                        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+                );
+
+                // Библиотека когнитивных искажений
+                const cognitiveDistortions = ref([
+                    { id: 1, name: 'Чёрно-белое мышление' },
+                    { id: 2, name: 'Катастрофизация' },
+                    { id: 3, name: 'Долженствование' },
+                    { id: 4, name: 'Эмоциональное обоснование' },
+                    { id: 5, name: 'Навешивание ярлыков' },
+                    { id: 6, name: 'Чтение мыслей' },
+                    { id: 7, name: 'Обесценивание позитивного' },
+                    { id: 8, name: 'Персонализация' },
+                    { id: 9, name: 'Сверхобобщение' },
+                    { id: 10, name: 'Фильтрация (выборочное внимание)' }
+                ]);
+
+                const loadClientThoughts = () => {
+                    resetForm();
+                };
+
+                const saveThoughtRecord = () => {
+                    const recordData = {
+                        ...formData,
+                        clientId: selectedClientId.value,
+                        createdAt: new Date().toISOString()
+                    };
+
+                    if (currentRecord.value) {
+                        const index = store.thoughtRecords.findIndex(tr => tr.id === currentRecord.value.id);
+                        store.thoughtRecords[index] = { ...currentRecord.value, ...recordData };
+                    } else {
+                        const newRecord = {
+                            id: Date.now().toString(),
+                            ...recordData
+                        };
+                        store.thoughtRecords.push(newRecord);
+                    }
+
+                    store.saveThoughtRecords();
+                    resetForm();
+                };
+
+                const editThoughtRecord = (record) => {
+                    currentRecord.value = record;
+                    Object.assign(formData, record);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                };
+
+                const deleteThoughtRecord = (recordId) => {
+                    if (confirm('Удалить этот протокол?')) {
+                        const index = store.thoughtRecords.findIndex(tr => tr.id === recordId);
+                        if (index !== -1) {
+                            store.thoughtRecords.splice(index, 1);
+                            store.saveThoughtRecords();
+                        }
+                    }
+                };
+
+                const resetForm = () => {
+                    currentRecord.value = null;
+                    Object.keys(formData).forEach(key => {
+                        if (key === 'emotionIntensity') {
+                            formData[key] = 50;
+                        } else if (key === 'cognitiveDistortions') {
+                            formData[key] = [];
+                        } else {
+                            formData[key] = '';
+                        }
+                    });
+                };
+
+                const getDistortionName = (id) => {
+                    const distortion = cognitiveDistortions.value.find(d => d.id === id);
+                    return distortion ? distortion.name : '';
+                };
+
+                const formatDate = (dateString) => {
+                    return new Date(dateString).toLocaleDateString('ru-RU', {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                };
+
+                return {
+                    selectedClientId,
+                    currentRecord,
+                    formData,
+                    activeClients,
+                    clientThoughts,
+                    cognitiveDistortions,
+                    loadClientThoughts,
+                    saveThoughtRecord,
+                    editThoughtRecord,
+                    deleteThoughtRecord,
+                    resetForm,
+                    getDistortionName,
+                    formatDate
+                };
+            }
+        };
+
+        // Компонент конструктора домашних заданий
+        const HomeworkCreator = {
+            template: `
+                <div>
+                    <h2 class="text-2xl font-bold mb-6">Конструктор домашних заданий</h2>
+
+                    <!-- Выбор клиента -->
+                    <div class="bg-white rounded-lg shadow p-6 mb-6">
+                        <h3 class="text-lg font-semibold mb-4">Выберите клиента</h3>
+                        <select v-model="selectedClientId" 
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">-- Выберите клиента --</option>
+                            <option v-for="client in activeClients" :key="client.id" :value="client.id">
+                                {{ client.name }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <!-- Форма создания задания -->
+                    <div v-if="selectedClientId" class="bg-white rounded-lg shadow p-6 mb-6">
+                        <h3 class="text-lg font-semibold mb-4">Создать домашнее задание</h3>
+                        <form @submit.prevent="saveHomework">
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Название задания</label>
+                                    <input v-model="homeworkForm.title" type="text" required
+                                           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Инструкция</label>
+                                    <textarea v-model="homeworkForm.instructions" rows="4" required
+                                              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                              placeholder="Подробно опишите, что нужно сделать клиенту..."></textarea>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">Дата назначения</label>
+                                        <input v-model="homeworkForm.assignedDate" type="date" required
+                                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">Срок выполнения</label>
+                                        <input v-model="homeworkForm.dueDate" type="date"
+                                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="flex items-center space-x-2">
+                                        <input type="checkbox" v-model="homeworkForm.isCompleted"
+                                               class="rounded text-blue-500 focus:ring-blue-500">
+                                        <span class="text-sm font-medium text-gray-700">Отметка о выполнении</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end space-x-3 mt-6">
+                                <button type="button" @click="resetHomeworkForm" 
+                                        class="px-4 py-2 text-gray-600 hover:text-gray-800 transition">
+                                    Сбросить
+                                </button>
+                                <button type="submit" 
+                                        class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition">
+                                    Сохранить задание
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Список домашних заданий -->
+                    <div v-if="selectedClientId" class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold mb-4">Домашние задания клиента</h3>
+                        <div v-if="clientHomeworks.length > 0" class="space-y-4">
+                            <div v-for="hw in clientHomeworks" :key="hw.id" 
+                                 class="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition">
+                                <div class="flex justify-between items-start mb-2">
+                                    <div>
+                                        <h4 class="font-medium">{{ hw.title }}</h4>
+                                        <p class="text-sm text-gray-500">
+                                            Назначено: {{ formatDate(hw.assignedDate) }}
+                                            <span v-if="hw.dueDate"> | Срок: {{ formatDate(hw.dueDate) }}</span>
+                                        </p>
+                                    </div>
+                                    <div class="flex items-center space-x-2">
+                                        <span :class="['px-2 py-1 rounded text-xs font-medium', 
+                                            hw.isCompleted ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800']">
+                                            {{ hw.isCompleted ? 'Выполнено' : 'Не выполнено' }}
+                                        </span>
+                                        <button @click="editHomework(hw)" 
+                                                class="text-blue-500 hover:text-blue-700 transition">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button @click="deleteHomework(hw.id)" 
+                                                class="text-red-500 hover:text-red-700 transition">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <p class="text-sm text-gray-600">{{ hw.instructions }}</p>
+                            </div>
+                        </div>
+                        <div v-else class="text-center py-4 text-gray-500">
+                            <p>Домашних заданий пока нет</p>
+                        </div>
+                    </div>
+                </div>
+            `,
+            setup() {
+                const selectedClientId = ref('');
+                const homeworkForm = reactive({
+                    title: '',
+                    instructions: '',
+                    assignedDate: new Date().toISOString().split('T')[0],
+                    dueDate: '',
+                    isCompleted: false
+                });
+                const editingHomework = ref(null);
+
+                const activeClients = computed(() => 
+                    store.clients.filter(client => !client.isArchived)
+                );
+
+                const clientHomeworks = computed(() => {
+                    const homeworks = JSON.parse(localStorage.getItem('cbt_homeworks')) || [];
+                    return homeworks.filter(hw => hw.clientId === selectedClientId.value)
+                        .sort((a, b) => new Date(b.assignedDate) - new Date(a.assignedDate));
+                });
+
+                const saveHomework = () => {
+                    const homeworks = JSON.parse(localStorage.getItem('cbt_homeworks')) || [];
+                    const homeworkData = {
+                        ...homeworkForm,
+                        clientId: selectedClientId.value,
+                        id: editingHomework.value ? editingHomework.value.id : Date.now().toString()
+                    };
+
+                    if (editingHomework.value) {
+                        const index = homeworks.findIndex(hw => hw.id === editingHomework.value.id);
+                        homeworks[index] = homeworkData;
+                    } else {
+                        homeworks.push(homeworkData);
+                    }
+
+                    localStorage.setItem('cbt_homeworks', JSON.stringify(homeworks));
+                    resetHomeworkForm();
+                };
+
+                const editHomework = (hw) => {
+                    editingHomework.value = hw;
+                    Object.assign(homeworkForm, hw);
+                };
+
+                const deleteHomework = (hwId) => {
+                    if (confirm('Удалить это задание?')) {
+                        const homeworks = JSON.parse(localStorage.getItem('cbt_homeworks')) || [];
+                        const updatedHomeworks = homeworks.filter(hw => hw.id !== hwId);
+                        localStorage.setItem('cbt_homeworks', JSON.stringify(updatedHomeworks));
+                    }
+                };
+
+                const resetHomeworkForm = () => {
+                    editingHomework.value = null;
+                    Object.keys(homeworkForm).forEach(key => {
+                        if (key === 'assignedDate') {
+                            homeworkForm[key] = new Date().toISOString().split('T')[0];
+                        } else if (key === 'isCompleted') {
+                            homeworkForm[key] = false;
+                        } else {
+                            homeworkForm[key] = '';
+                        }
+                    });
+                };
+
+                const formatDate = (dateString) => {
+                    return new Date(dateString).toLocaleDateString('ru-RU');
+                };
+
+                return {
+                    selectedClientId,
+                    homeworkForm,
+                    editingHomework,
+                    activeClients,
+                    clientHomeworks,
+                    saveHomework,
+                    editHomework,
+                    deleteHomework,
+                    resetHomeworkForm,
+                    formatDate
+                };
+            }
+        };
+
+        // Компонент психометрических шкал
+        const AssessmentScales = {
+            template: `
+                <div>
+                    <h2 class="text-2xl font-bold mb-6">Психометрические шкалы</h2>
+
+                    <!-- Выбор клиента -->
+                    <div class="bg-white rounded-lg shadow p-6 mb-6">
+                        <h3 class="text-lg font-semibold mb-4">Выберите клиента</h3>
+                        <select v-model="selectedClientId" @change="loadClientAssessments" 
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">-- Выберите клиента --</option>
+                            <option v-for="client in activeClients" :key="client.id" :value="client.id">
+                                {{ client.name }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <!-- Шкалы для заполнения -->
+                    <div v-if="selectedClientId" class="space-y-6">
+                        <!-- Шкала депрессии Бека -->
+                        <div class="bg-white rounded-lg shadow p-6">
+                            <h3 class="text-lg font-semibold mb-4">Шкала депрессии Бека (BDI)</h3>
+                            <form @submit.prevent="saveAssessment('bdi')">
+                                <div class="space-y-4">
+                                    <div v-for="(question, index) in bdiQuestions" :key="index" 
+                                         class="border-b border-gray-200 pb-4">
+                                        <p class="font-medium mb-2">{{ question.text }}</p>
+                                        <div class="space-y-2">
+                                            <label v-for="(option, optIndex) in question.options" :key="optIndex" 
+                                                   class="flex items-center space-x-2">
+                                                <input type="radio" :name="'bdi_q' + index" 
+                                                       :value="option.score" 
+                                                       v-model="bdiForm.scores[index]"
+                                                       class="text-blue-500 focus:ring-blue-500">
+                                                <span class="text-sm">{{ option.text }}</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex justify-between items-center mt-6">
+                                    <span class="text-lg font-semibold">
+                                        Сумма баллов: {{ bdiTotalScore }}
+                                    </span>
+                                    <button type="submit" 
+                                            class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition">
+                                        Сохранить оценку
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <!-- Шкала тревоги Бека -->
+                        <div class="bg-white rounded-lg shadow p-6">
+                            <h3 class="text-lg font-semibold mb-4">Шкала тревоги Бека (BAI)</h3>
+                            <form @submit.prevent="saveAssessment('bai')">
+                                <div class="space-y-4">
+                                    <div v-for="(question, index) in baiQuestions" :key="index" 
+                                         class="border-b border-gray-200 pb-4">
+                                        <p class="font-medium mb-2">{{ question.text }}</p>
+                                        <div class="space-y-2">
+                                            <label v-for="(option, optIndex) in question.options" :key="optIndex" 
+                                                   class="flex items-center space-x-2">
+                                                <input type="radio" :name="'bai_q' + index" 
+                                                       :value="option.score" 
+                                                       v-model="baiForm.scores[index]"
+                                                       class="text-blue-500 focus:ring-blue-500">
+                                                <span class="text-sm">{{ option.text }}</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex justify-between items-center mt-6">
+                                    <span class="text-lg font-semibold">
+                                        Сумма баллов: {{ baiTotalScore }}
+                                    </span>
+                                    <button type="submit" 
+                                            class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition">
+                                        Сохранить оценку
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- История оценок -->
+                    <div v-if="selectedClientId && clientAssessments.length > 0" class="bg-white rounded-lg shadow p-6 mt-6">
+                        <h3 class="text-lg font-semibold mb-4">История оценок</h3>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Дата
+                                        </th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Шкала
+                                        </th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Баллы
+                                        </th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Интерпретация
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr v-for="assessment in clientAssessments" :key="assessment.id">
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                            {{ formatDate(assessment.date) }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                            {{ getScaleName(assessment.scale) }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                            {{ assessment.totalScore }}
+                                        </td>
+                                        <td class="px-6 py-4 text-sm text-gray-500">
+                                            {{ interpretScore(assessment.scale, assessment.totalScore) }}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `,
+            setup() {
+                const selectedClientId = ref('');
+                const bdiForm = reactive({ scores: Array(21).fill(0) });
+                const baiForm = reactive({ scores: Array(21).fill(0) });
+
+                const activeClients = computed(() => 
+                    store.clients.filter(client => !client.isArchived)
+                );
+
+                const clientAssessments = computed(() => {
+                    const assessments = JSON.parse(localStorage.getItem('cbt_assessments')) || [];
+                    return assessments.filter(a => a.clientId === selectedClientId.value)
+                        .sort((a, b) => new Date(b.date) - new Date(a.date));
+                });
+
+                const bdiTotalScore = computed(() => 
+                    bdiForm.scores.reduce((sum, score) => sum + (parseInt(score) || 0), 0)
+                );
+
+                const baiTotalScore = computed(() => 
+                    baiForm.scores.reduce((sum, score) => sum + (parseInt(score) || 0), 0)
+                );
+
+                // Вопросы для шкал (сокращённые версии для демонстрации)
+                const bdiQuestions = ref([
+                    {
+                        text: "1. Настроение",
+                        options: [
+                            { score: 0, text: "Я не чувствую себя расстроенным" },
+                            { score: 1, text: "Я расстроен" },
+                            { score: 2, text: "Я все время расстроен и не могу от этого отключиться" },
+                            { score: 3, text: "Я настолько расстроен и несчастлив, что не могу это выдержать" }
+                        ]
+                    },
+                    {
+                        text: "2. Пессимизм",
+                        options: [
+                            { score: 0, text: "Я не испытываю разочарования в своем будущем" },
+                            { score: 1, text: "Я чувствую себя разочарованным в будущем" },
+                            { score: 2, text: "Я чувствую, что мне нечего ждать в будущем" },
+                            { score: 3, text: "Я чувствую, что будущее безнадежно и поворота к лучшему быть не может" }
+                        ]
+                    }
+                ]);
+
+                const baiQuestions = ref([
+                    {
+                        text: "1. Онемение или покалывание",
+                        options: [
+                            { score: 0, text: "Совсем не беспокоил" },
+                            { score: 1, text: "Слегка, это не слишком меня беспокоило" },
+                            { score: 2, text: "Умеренно - это было неприятно, но я мог это переносить" },
+                            { score: 3, text: "Очень сильно - я с трудом мог это переносить" }
+                        ]
+                    },
+                    {
+                        text: "2. Ощущение жары",
+                        options: [
+                            { score: 0, text: "Совсем не беспокоил" },
+                            { score: 1, text: "Слегка, это не слишком меня беспокоило" },
+                            { score: 2, text: "Умеренно - это было неприятно, но я мог это переносить" },
+                            { score: 3, text: "Очень сильно - я с трудом мог это переносить" }
+                        ]
+                    }
+                ]);
+
+                const loadClientAssessments = () => {
+                    bdiForm.scores = Array(21).fill(0);
+                    baiForm.scores = Array(21).fill(0);
+                };
+
+                const saveAssessment = (scaleType) => {
+                    const assessments = JSON.parse(localStorage.getItem('cbt_assessments')) || [];
+                    const totalScore = scaleType === 'bdi' ? bdiTotalScore.value : baiTotalScore.value;
+                    const scores = scaleType === 'bdi' ? [...bdiForm.scores] : [...baiForm.scores];
+
+                    const newAssessment = {
+                        id: Date.now().toString(),
+                        clientId: selectedClientId.value,
+                        scale: scaleType,
+                        totalScore,
+                        scores,
+                        date: new Date().toISOString()
+                    };
+
+                    assessments.push(newAssessment);
+                    localStorage.setItem('cbt_assessments', JSON.stringify(assessments));
+
+                    if (scaleType === 'bdi') {
+                        bdiForm.scores = Array(21).fill(0);
+                    } else {
+                        baiForm.scores = Array(21).fill(0);
+                    }
+
+                    alert('Оценка сохранена!');
+                };
+
+                const getScaleName = (scaleType) => {
+                    return scaleType === 'bdi' ? 'Шкала депрессии Бека (BDI)' : 'Шкала тревоги Бека (BAI)';
+                };
+
+                const interpretScore = (scaleType, score) => {
+                    if (scaleType === 'bdi') {
+                        if (score <= 13) return 'Минимальная депрессия';
+                        if (score <= 19) return 'Легкая депрессия';
+                        if (score <= 28) return 'Умеренная депрессия';
+                        return 'Тяжелая депрессия';
+                    } else {
+                        if (score <= 21) return 'Низкий уровень тревоги';
+                        if (score <= 35) return 'Умеренный уровень тревоги';
+                        return 'Высокий уровень тревоги';
+                    }
+                };
+
+                const formatDate = (dateString) => {
+                    return new Date(dateString).toLocaleDateString('ru-RU');
+                };
+
+                return {
+                    selectedClientId,
+                    bdiForm,
+                    baiForm,
+                    activeClients,
+                    clientAssessments,
+                    bdiTotalScore,
+                    baiTotalScore,
+                    bdiQuestions,
+                    baiQuestions,
+                    loadClientAssessments,
+                    saveAssessment,
+                    getScaleName,
+                    interpretScore,
+                    formatDate
+                };
+            }
+        };
+
+        // Компонент графиков прогресса
+        const ProgressCharts = {
+            template: `
+                <div>
+                    <h2 class="text-2xl font-bold mb-6">Графики прогресса</h2>
+
+                    <!-- Выбор клиента -->
+                    <div class="bg-white rounded-lg shadow p-6 mb-6">
+                        <h3 class="text-lg font-semibold mb-4">Выберите клиента</h3>
+                        <select v-model="selectedClientId" @change="loadChartsData" 
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">-- Выберите клиента --</option>
+                            <option v-for="client in activeClients" :key="client.id" :value="client.id">
+                                {{ client.name }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div v-if="selectedClientId">
+                        <!-- График BDI -->
+                        <div class="bg-white rounded-lg shadow p-6 mb-6">
+                            <h3 class="text-lg font-semibold mb-4">Динамика по шкале депрессии Бека (BDI)</h3>
+                            <canvas ref="bdiChart" width="400" height="200"></canvas>
+                        </div>
+
+                        <!-- График BAI -->
+                        <div class="bg-white rounded-lg shadow p-6">
+                            <h3 class="text-lg font-semibold mb-4">Динамика по шкале тревоги Бека (BAI)</h3>
+                            <canvas ref="baiChart" width="400" height="200"></canvas>
+                        </div>
+                    </div>
+                </div>
+            `,
+            setup() {
+                const selectedClientId = ref('');
+                const bdiChart = ref(null);
+                const baiChart = ref(null);
+                let bdiChartInstance = null;
+                let baiChartInstance = null;
+
+                const activeClients = computed(() => 
+                    store.clients.filter(client => !client.isArchived)
+                );
+
+                const loadChartsData = () => {
+                    if (!selectedClientId.value) return;
+
+                    const assessments = JSON.parse(localStorage.getItem('cbt_assessments')) || [];
+                    const clientAssessments = assessments.filter(a => a.clientId === selectedClientId.value)
+                        .sort((a, b) => new Date(a.date) - new Date(b.date));
+
+                    const bdiData = clientAssessments.filter(a => a.scale === 'bdi');
+                    const baiData = clientAssessments.filter(a => a.scale === 'bai');
+
+                    renderChart(bdiData, bdiChart.value, 'BDI', 'rgb(75, 192, 192)');
+                    renderChart(baiData, baiChart.value, 'BAI', 'rgb(255, 99, 132)');
+                };
+
+                const renderChart = (data, canvas, label, color) => {
+                    if (!canvas) return;
+
+                    const ctx = canvas.getContext('2d');
+                    const labels = data.map(a => new Date(a.date).toLocaleDateString('ru-RU'));
+                    const scores = data.map(a => a.totalScore);
+
+                    if (label === 'BDI' && bdiChartInstance) {
+                        bdiChartInstance.destroy();
+                    } else if (label === 'BAI' && baiChartInstance) {
+                        baiChartInstance.destroy();
+                    }
+
+                    const chartInstance = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: label,
+                                data: scores,
+                                borderColor: color,
+                                backgroundColor: color + '20',
+                                tension: 0.1,
+                                fill: true
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                title: {
+                                    display: true,
+                                    text: `Динамика по шкале ${label}`
+                                }
+                            },
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    title: {
+                                        display: true,
+                                        text: 'Баллы'
+                                    }
+                                },
+                                x: {
+                                    title: {
+                                        display: true,
+                                        text: 'Дата оценки'
+                                    }
+                                }
+                            }
+                        }
+                    });
+
+                    if (label === 'BDI') {
+                        bdiChartInstance = chartInstance;
+                    } else {
+                        baiChartInstance = chartInstance;
+                    }
+                };
+
+                return {
+                    selectedClientId,
+                    bdiChart,
+                    baiChart,
+                    activeClients,
+                    loadChartsData
+                };
+            }
+        };
+
+        // Компонент настроек
+        const Settings = {
+            template: `
+                <div>
+                    <h2 class="text-2xl font-bold mb-6">Настройки</h2>
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold mb-4">Безопасность данных</h3>
+                        <div class="space-y-4">
+                            <button @click="exportData" 
+                                    class="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600 transition">
+                                <i class="fas fa-download mr-2"></i>Экспорт данных
+                            </button>
+                            <button @click="importData" 
+                                    class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition">
+                                <i class="fas fa-upload mr-2"></i>Импорт данных
+                            </button>
+                            <button @click="clearData" 
+                                    class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition">
+                                <i class="fas fa-trash mr-2"></i>Очистить все данные
+                            </button>
+                        </div>
+
+                        <div class="mt-8">
+                            <h3 class="text-lg font-semibold mb-4">О программе</h3>
+                            <p class="text-gray-600">
+                                КПТ Психолог - digital ассистент для психологов, практикующих когнитивно-поведенческую терапию.
+                                Версия 1.0.0
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            `,
+            setup() {
+                const exportData = () => {
+                    const data = {
+                        clients: store.clients,
+                        sessions: store.sessions,
+                        thoughtRecords: store.thoughtRecords,
+                        homeworks: JSON.parse(localStorage.getItem('cbt_homeworks')) || [],
+                        assessments: JSON.parse(localStorage.getItem('cbt_assessments')) || []
+                    };
+
+                    const dataStr = JSON.stringify(data, null, 2);
+                    const dataBlob = new Blob([dataStr], { type: 'application/json' });
+                    const url = URL.createObjectURL(dataBlob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = 'cbt_psychologist_backup.json';
+                    link.click();
+                    URL.revokeObjectURL(url);
+                };
+
+                const importData = () => {
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.accept = '.json';
+                    input.onchange = e => {
+                        const file = e.target.files[0];
+                        const reader = new FileReader();
+                        reader.onload = event => {
+                            try {
+                                const data = JSON.parse(event.target.result);
+                                if (confirm('Заменить текущие данные импортированными?')) {
+                                    if (data.clients) store.clients = data.clients;
+                                    if (data.sessions) store.sessions = data.sessions;
+                                    if (data.thoughtRecords) store.thoughtRecords = data.thoughtRecords;
+                                    if (data.homeworks) localStorage.setItem('cbt_homeworks', JSON.stringify(data.homeworks));
+                                    if (data.assessments) localStorage.setItem('cbt_assessments', JSON.stringify(data.assessments));
+                                    
+                                    store.saveClients();
+                                    store.saveSessions();
+                                    store.saveThoughtRecords();
+                                    
+                                    alert('Данные успешно импортированы!');
+                                }
+                            } catch (error) {
+                                alert('Ошибка при импорте данных: ' + error.message);
+                            }
+                        };
+                        reader.readAsText(file);
+                    };
+                    input.click();
+                };
+
+                const clearData = () => {
+                    if (confirm('ВНИМАНИЕ! Это действие удалит все данные. Продолжить?')) {
+                        store.clients = [];
+                        store.sessions = [];
+                        store.thoughtRecords = [];
+                        localStorage.removeItem('cbt_homeworks');
+                        localStorage.removeItem('cbt_assessments');
+                        
+                        store.saveClients();
+                        store.saveSessions();
+                        store.saveThoughtRecords();
+                        
+                        alert('Все данные очищены.');
+                    }
+                };
+
+                return {
+                    exportData,
+                    importData,
+                    clearData
+                };
+            }
+        };
+
+        // Компонент для ненайденных страниц
+        const NotFound = {
+            template: `
+                <div class="text-center py-12">
+                    <i class="fas fa-exclamation-triangle text-6xl text-yellow-500 mb-4"></i>
+                    <h2 class="text-2xl font-bold text-gray-800 mb-2">Страница не найдена</h2>
+                    <p class="text-gray-600 mb-6">Запрошенная страница не существует.</p>
+                    <a href="#/" class="bg-blue-500 text-white px-6 py-2 rounded-lg hover:bg-blue-600 transition">
+                        Вернуться на главную
+                    </a>
+                </div>
+            `
+        };
+
+        // Инициализация приложения
+        const app = Vue.createApp({
+            template: `
+                <div class="min-h-screen bg-gray-50">
+                    <Navigation />
+                    <main class="container mx-auto px-4 py-8">
+                        <component :is="currentView" :params="routeParams" />
+                    </main>
+                </div>
+            `,
+            components: {
+                Navigation,
+                Dashboard,
+                ClientsList,
+                ClientForm: ClientsList, // Используем ClientsList как форму
+                ClientCard,
+                ThoughtRecord,
+                HomeworkCreator,
+                AssessmentScales,
+                ProgressCharts,
+                Settings,
+                NotFound
+            },
+            setup() {
+                const currentRoute = Vue.ref(window.location.hash.slice(1) || '/');
+                const routeParams = Vue.ref({});
+
+                const currentView = Vue.computed(() => {
+                    const route = currentRoute.value;
+                    if (route.startsWith('/clients/') && route.split('/').length === 3) {
+                        return 'ClientCard';
+                    }
+                    return routes[route] || 'NotFound';
+                });
+
+                const extractParams = () => {
+                    const route = currentRoute.value;
+                    const match = route.match(/\/clients\/([^\/]+)/);
+                    if (match) {
+                        routeParams.value = { clientId: match[1] };
+                    } else {
+                        routeParams.value = {};
+                    }
+                };
+
+                Vue.onMounted(() => {
+                    window.addEventListener('hashchange', () => {
+                        currentRoute.value = window.location.hash.slice(1) || '/';
+                        extractParams();
+                    });
+                    extractParams();
+                });
+
+                return {
+                    currentView,
+                    routeParams
+                };
+            }
+        });
+
+        // Маршрутизация
+        const routes = {
+            '/': 'Dashboard',
+            '/clients': 'ClientsList',
+            '/clients/new': 'ClientForm',
+            '/cbt/thought-record': 'ThoughtRecord',
+            '/cbt/homework': 'HomeworkCreator',
+            '/progress/assessments': 'AssessmentScales',
+            '/progress/charts': 'ProgressCharts',
+            '/settings': 'Settings'
+        };
+
+        app.mount('#app');
+    </script>
+</body>
+</html>
